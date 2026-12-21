@@ -60,3 +60,32 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
      KC_TRNS,  KC_TRNS,  KC_TRNS,                                KC_TRNS,                                KC_TRNS,  KC_TRNS,  KC_TRNS,  KC_TRNS,  KC_TRNS,  KC_TRNS,  KC_TRNS)
 
 };
+
+// Space sometimes typed twice: after a release the spacebar's contacts can close again
+// (space_log.sh caught a press 12 ms after a release, held 8 ms). Drop a space press that
+// comes this soon after the last space release, and its release. Other keys keep the stock
+// debounce; a longer global debounce would delay every release (Shift held into the next letter).
+#define SPACE_CHATTER_MS 40
+
+static uint32_t space_released_at   = 0;
+static bool     space_press_dropped = false;
+
+bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    if (keycode != KC_SPC) {
+        return true;
+    }
+    if (record->event.pressed) {
+        if (timer_elapsed32(space_released_at) < SPACE_CHATTER_MS) {
+            space_press_dropped = true;
+            return false;
+        }
+        return true;
+    }
+    // Every release restarts the window, so a bounce of several closes is dropped as a whole.
+    space_released_at = timer_read32();
+    if (space_press_dropped) {
+        space_press_dropped = false;
+        return false;
+    }
+    return true;
+}

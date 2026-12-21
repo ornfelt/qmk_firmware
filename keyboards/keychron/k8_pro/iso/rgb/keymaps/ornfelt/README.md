@@ -17,7 +17,7 @@ files are not changed, so merging Keychron's updates does not cause conflicts.
 
 ## Quick reference
 
-Run these in the repo root, `$code_root_dir/dev/c/qmk_firmware`:
+Run these in the repo root, `$code_root_dir/dev/c/qmk_firmware` (on Windows: in the QMK MSYS shell):
 
 ```bash
 qmk compile    # build the firmware
@@ -25,7 +25,7 @@ qmk flash      # build, wait until the keyboard is in flash mode, then flash it
 keyboards/keychron/k8_pro/iso/rgb/keymaps/ornfelt/tools/space_log.sh    # log space timings
 ```
 
-`qmk compile` and `qmk flash` without arguments only work after the one-time setup below (step 5, `qmk config`).
+`qmk compile` and `qmk flash` without arguments only work after the one-time setup below (its `qmk config` step).
 
 ## Fix 1: Esc and Caps Lock swapped
 
@@ -114,9 +114,20 @@ tools/space_log.sh -d                 # print the shell command instead of runni
 - Restart it after switching between cable and Bluetooth, because the device numbers change.
 - On Windows it does not work: `evtest` is Linux only.
 
-## One-time setup (Linux)
+## One-time setup
 
-This was done on this PC on 2026-12-21 (Debian 13). On another PC:
+Pick the section for your OS: Debian, Arch Linux or Windows. Each one ends with the same result:
+
+- a clone of the fork at `$code_root_dir/dev/c/qmk_firmware`, on branch `bluetooth_playground`, with its submodules
+- Keychron's repo as the `upstream` remote
+- the `qmk` CLI, the ARM compiler and `dfu-util`
+- `qmk` defaults for this keyboard and keymap, so plain `qmk compile` / `qmk flash` work
+
+Only Debian was tested (on this PC, 2026-12-21). The Arch and Windows steps come from QMK's own install scripts in
+this repo (`util/install/arch.sh`, `util/install/msys2.sh`), QMK's setup docs and Arch's package list, all checked
+on 2026-12-21, but they were not run.
+
+### Debian (tested on Debian 13)
 
 ```bash
 # 1. Tools: ARM compiler and C library, flash tool, key event tool, pipx
@@ -142,7 +153,7 @@ qmk config user.qmk_home="$PWD" user.keyboard=keychron/k8_pro/iso/rgb user.keyma
 
 Do step 3 in this order: without the Python packages, `make git-submodule` stops and asks for them.
 
-### What the setup installs and changes
+#### What the Debian setup installs and changes
 
 On this PC it was all done on 2026-12-21. `make`, `git` and `python3` were already installed; the setup needs them too.
 
@@ -176,17 +187,79 @@ Files changed outside the repo:
 | `/etc/udev/rules.d/50-qmk.rules` | 4 | QMK's rules that let your user flash without sudo |
 | `~/.config/qmk/qmk.ini` | 5 | Makes plain `qmk compile` / `qmk flash` use this clone, keyboard and keymap |
 
-Windows (not tested): QMK's Windows setup is QMK MSYS, where the same `qmk` commands should work. You can also
-build on Linux and flash the `.bin` file with QMK Toolbox.
+### Arch Linux (not tested)
+
+```bash
+# 1. Packages. qmk pulls in the ARM (and AVR) compilers, dfu-util, its Python modules and its udev rules
+#    (the qmk-udev package). python-appdirs: this branch's requirements.txt still lists it, and Arch's qmk
+#    package does not pull it in. evtest: only for tools/space_log.sh.
+sudo pacman -S --needed git qmk python-appdirs evtest
+
+# 2. Clone the fork's branch with its submodules. Answer yes to the clone and to setting user.qmk_home.
+#    qmk setup then runs `qmk doctor`, which checks the compilers, dfu-util and the udev rules.
+qmk setup ornfelt/qmk_firmware -b bluetooth_playground -H "$code_root_dir/dev/c/qmk_firmware"
+
+# 3. qmk setup added QMK's main repo (qmk/qmk_firmware) as `upstream`. Point it at Keychron's repo instead,
+#    and track only this branch.
+cd "$code_root_dir/dev/c/qmk_firmware"
+git remote set-url upstream https://github.com/Keychron/qmk_firmware.git
+git remote set-branches upstream bluetooth_playground
+
+# 4. Make plain `qmk compile` / `qmk flash` use this keyboard and keymap
+qmk config user.keyboard=keychron/k8_pro/iso/rgb user.keymap=ornfelt
+```
+
+- No pip or pipx: Arch's `qmk` package brings its Python modules as `python-*` packages, and Arch does not let
+  `pip install` write into the system Python. If `qmk` says a module from `requirements.txt` is missing, install
+  it with pacman as `python-<name>`.
+- No udev step: the `qmk-udev` package installs the rules that let your user flash without sudo.
+- Arch's ARM compiler is newer than the tested one: `arm-none-eabi-gcc` 16.2 on 2026-12-21, against 14.2 on
+  Debian. QMK builds with `-std=gnu11`, so the newer compiler's default C standard does not matter. If the build
+  stops on a new warning, see "If the build stops on a warning" under Build.
+
+### Windows (not tested)
+
+1. Install QMK MSYS: download the latest release from https://msys.qmk.fm/ and run it. It installs to
+   `C:\QMK_MSYS` by default and brings the `qmk` CLI, the compilers and `dfu-util`.
+2. Open the **QMK MSYS** shortcut. Run the commands below, and later the Build and Flash commands, in that shell.
+
+```bash
+# 3. Clone the fork's branch with its submodules. Answer yes to the clone and to setting user.qmk_home.
+#    qmk setup then runs `qmk doctor`.
+qmk setup ornfelt/qmk_firmware -b bluetooth_playground -H "$(cygpath -u "$code_root_dir")/dev/c/qmk_firmware"
+
+# 4. qmk setup added QMK's main repo (qmk/qmk_firmware) as `upstream`. Point it at Keychron's repo instead,
+#    and track only this branch.
+cd "$(cygpath -u "$code_root_dir")/dev/c/qmk_firmware"
+git remote set-url upstream https://github.com/Keychron/qmk_firmware.git
+git remote set-branches upstream bluetooth_playground
+
+# 5. Make plain `qmk compile` / `qmk flash` use this keyboard and keymap
+qmk config user.keyboard=keychron/k8_pro/iso/rgb user.keymap=ornfelt
+```
+
+- `cygpath -u` turns the Windows path in `code_root_dir` (`C:\...`) into the form the shell uses (`/c/...`). If
+  `code_root_dir` is not set on that PC, leave out `-H ...`: the clone then goes to `qmk_firmware` in the QMK MSYS
+  home folder.
+- If `qmk` says Python modules from `requirements.txt` are missing, run the `pip install -r requirements.txt`
+  command it prints.
+- Flash mode needs a USB driver on Windows: WinUSB for USB ID `0483:DF11` (QMK's `util/drivers.txt` lists it as
+  "STM32 Bootloader"). QMK's docs do not say clearly whether the QMK MSYS installer installs it. If `qmk flash`
+  keeps saying "Bootloader not found" while the keyboard is in flash mode, install QMK Toolbox
+  (https://github.com/qmk/qmk_toolbox): it offers to install the bootloader drivers the first time it runs. If that
+  does not help, QMK Toolbox's docs point to Zadig: give the `0483:DF11` device the WinUSB driver.
+- `tools/space_log.sh` does not work on Windows.
 
 ## Build
+
+The same on every OS (on Windows: in the QMK MSYS shell):
 
 ```bash
 cd "$code_root_dir/dev/c/qmk_firmware"
 qmk compile
 ```
 
-Without the step 5 defaults: `qmk compile -kb keychron/k8_pro/iso/rgb -km ornfelt`, or
+Without the `qmk config` defaults: `qmk compile -kb keychron/k8_pro/iso/rgb -km ornfelt`, or
 `make keychron/k8_pro/iso/rgb:ornfelt`.
 
 A good build has no warnings and ends like this:
@@ -202,7 +275,21 @@ normal.
 
 Keychron's stock firmware, to compare with or to go back to: `qmk compile -km via`.
 
+### If the build stops on a warning
+
+QMK treats compiler warnings as errors (`-Werror` in `builddefs/common_rules.mk`). A newer compiler than the
+tested one (Arch's, maybe QMK MSYS's) can warn about code in Keychron's files or ChibiOS. Read the warnings first:
+one in `keymap.c` is worth fixing. If they are all in Keychron's or QMK's code, build and flash with warnings
+allowed:
+
+```bash
+qmk compile -e ALLOW_WARNINGS=yes
+qmk flash -e ALLOW_WARNINGS=yes
+```
+
 ## Flash
+
+The same on every OS (on Windows: in the QMK MSYS shell, with the flash-mode driver from the Windows setup).
 
 1. Connect the USB cable.
 2. Run `qmk flash` in the repo root. It builds, then waits for the keyboard:
@@ -223,13 +310,16 @@ Good to know:
   Launcher layout) before it enters flash mode (`quantum/bootmagic/bootmagic_lite.c`). To keep the RGB settings,
   use the reset button instead: take off the spacebar keycap, and hold the button under it in step 3.2 instead of
   the key. (The layout is reset by the new firmware anyway, see "After flashing".)
-- To check that the keyboard is in flash mode: `lsusb | grep -i 0483:df11` shows a line. In normal mode, `lsusb`
-  shows `3434:0281 Keychron Keychron K8 Pro` instead.
+- To check that the keyboard is in flash mode on Linux: `lsusb | grep -i 0483:df11` shows a line. In normal mode,
+  `lsusb` shows `3434:0281 Keychron Keychron K8 Pro` instead. On Windows: Device Manager shows a device whose
+  hardware ID (Properties, Details tab) contains `VID_0483&PID_DF11`.
 - To flash a `.bin` file without qmk (for example one built on another PC), put the keyboard in flash mode, then:
   ```bash
   dfu-util -d 0483:DF11 -a 0 -s 0x08000000:leave -D keychron_k8_pro_iso_rgb_ornfelt.bin
   ```
   These are the arguments `qmk flash` uses for this chip (`platforms/chibios/bootloader.mk`).
+- On Windows without a shell, QMK Toolbox can flash the `.bin` too (it supports STM32 flash mode through
+  `dfu-util`): open the file, put the keyboard in flash mode, then click Flash, or turn on Auto-Flash first.
 - If a flash goes wrong, flash again. The reset button under the spacebar starts the chip's built-in flash mode, so
   it should work even when the firmware does not run (not tried yet).
 

@@ -142,6 +142,40 @@ qmk config user.qmk_home="$PWD" user.keyboard=keychron/k8_pro/iso/rgb user.keyma
 
 Do step 3 in this order: without the Python packages, `make git-submodule` stops and asks for them.
 
+### What the setup installs and changes
+
+On this PC it was all done on 2026-12-21. `make`, `git` and `python3` were already installed; the setup needs them too.
+
+System packages (step 1, `apt`):
+
+| Package | Needed for |
+| --- | --- |
+| `gcc-arm-none-eabi` | Compiling: the ARM C compiler for the keyboard's chip (STM32L432) |
+| `libnewlib-arm-none-eabi` | Compiling: the C library for that compiler |
+| `dfu-util` | Flashing: writes the firmware to the keyboard in flash mode |
+| `evtest` | Only `tools/space_log.sh`: reads the key events |
+| `pipx` | Installing the `qmk` CLI in its own Python environment |
+
+apt also installs their dependencies by itself. On this PC that was `binutils-arm-none-eabi`,
+`libstdc++-arm-none-eabi-dev`, `libstdc++-arm-none-eabi-newlib` and `libnewlib-dev` (compiler), `python3-venv`,
+`python3.13-venv`, `python3-pip-whl`, `python3-setuptools-whl`, `python3-userpath` and `python3-click` (pipx), and
+`evemu-tools` and `libevemu3t64` (evtest).
+
+Python packages (steps 1 and 3) go into qmk's own environment, `~/.local/share/pipx/venvs/qmk`, not into the
+system Python:
+
+- `pipx install qmk` installs the `qmk` CLI (1.2.0 on this PC).
+- `pipx runpip qmk install -r requirements.txt` adds the packages this branch needs: `appdirs`, `argcomplete`,
+  `colorama`, `dotty-dict`, `hid`, `hjson`, `jsonschema`, `milc`, `pygments`, `pyserial`, `pyusb` and `pillow`
+  (plus their own dependencies).
+
+Files changed outside the repo:
+
+| File | Step | What it does |
+| --- | --- | --- |
+| `/etc/udev/rules.d/50-qmk.rules` | 4 | QMK's rules that let your user flash without sudo |
+| `~/.config/qmk/qmk.ini` | 5 | Makes plain `qmk compile` / `qmk flash` use this clone, keyboard and keymap |
+
 Windows (not tested): QMK's Windows setup is QMK MSYS, where the same `qmk` commands should work. You can also
 build on Linux and flash the `.bin` file with QMK Toolbox.
 
